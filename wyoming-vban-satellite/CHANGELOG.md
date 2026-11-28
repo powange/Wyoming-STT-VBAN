@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.17.0
+
+- **Wake word clips: playing a clip no longer wakes the assistant.** While a clip plays in the Mot-clé tab, every satellite sends silence to Home Assistant instead of its microphone (log: `Wake word paused: a clip plays in the interface`), until the pause, the end, leaving the tab, or 30 s at most. A command being listened to is never cut.
+- **Play / pause button and progress**: while a clip plays, "Réécouter" (and "▶" in the list) turns into "Pause", Space pauses and resumes, and the progress runs over the clip's waveform; a click on the waveform plays from there.
+
 ## 3.16.2
 
 Fix: the satellite stayed deaf after a transcript that came too late, until "Muet" was toggled (14/11, 14:55, Bureau: Whisper took 17 s).

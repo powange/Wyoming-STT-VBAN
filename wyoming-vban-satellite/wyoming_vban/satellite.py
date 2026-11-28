@@ -236,6 +236,34 @@ def notify_vision(data: dict) -> None:
         handler.on_vision()
 
 
+class ClipPlayback:
+    """A wake word clip played in the interface: the satellites' microphones
+    would hear it and wake the assistant. While it plays, every satellite
+    sends silence to Home Assistant instead (never longer than MAX_S at
+    once: the page renews it while the clip plays, and ends it at pause)."""
+
+    MAX_S = 30.0
+
+    def __init__(self) -> None:
+        self._until = 0.0
+
+    def quiet(self, seconds: float) -> None:
+        """Silence for this long from now (0: the clip stopped)."""
+        was = self.active()
+        seconds = max(0.0, min(self.MAX_S, seconds))
+        self._until = time.monotonic() + seconds if seconds else 0.0
+        if seconds and not was:
+            _LOGGER.info("Wake word paused: a clip plays in the interface (%.1f s)", seconds)
+        elif not seconds and was:
+            _LOGGER.info("Wake word back: the clip stopped in the interface")
+
+    def active(self) -> bool:
+        return time.monotonic() < self._until
+
+
+CLIP_PLAYBACK = ClipPlayback()  # shared by all the satellites of the app
+
+
 class MicMute:
     """Mutes the microphone while the app plays something on the
     media_player (a response, an announcement): the one source of truth.
@@ -1520,7 +1548,7 @@ class VbanSatelliteHandler(AsyncEventHandler):
         kept out by its own guard)."""
         if self._stt_active:
             return False
-        return now < self._mic_silence_until or (
+        return now < self._mic_silence_until or CLIP_PLAYBACK.active() or (
             self._mic_mute is not None and self._mic_mute.is_muted())
 
     async def _end_of_speech_reached(self) -> None:

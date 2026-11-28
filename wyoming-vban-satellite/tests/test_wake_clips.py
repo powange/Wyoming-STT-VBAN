@@ -441,6 +441,20 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
             body = await resp.json()
         self.assertEqual((len(body["clips"]), body["total"]), (5, 25))
 
+    async def test_clip_playing_silences_the_satellites(self) -> None:
+        from wyoming_vban.satellite import CLIP_PLAYBACK
+        async with self.http.post(self.url("/api/wake_clips/playing"), json={"seconds": 2.5}) as resp:
+            self.assertEqual(resp.status, 200)
+        self.assertTrue(CLIP_PLAYBACK.active())
+        async with self.http.post(self.url("/api/wake_clips/playing"), json={"seconds": 0}) as resp:
+            self.assertEqual(resp.status, 200)
+        self.assertFalse(CLIP_PLAYBACK.active())
+        async with self.http.post(self.url("/api/wake_clips/playing"), json={"seconds": "x"}) as resp:
+            self.assertEqual(resp.status, 400)
+        CLIP_PLAYBACK.quiet(3600)  # never more than MAX_S at once
+        self.assertLessEqual(CLIP_PLAYBACK._until - time.monotonic(), CLIP_PLAYBACK.MAX_S)
+        CLIP_PLAYBACK.quiet(0)
+
     async def test_review_notification_over_20(self) -> None:
         sent = []
 

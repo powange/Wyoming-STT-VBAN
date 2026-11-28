@@ -249,6 +249,10 @@
   .review { display: grid; gap: 8px; }
   .review-count { font-weight: 600; margin: 0; }
   .review .transcript { margin: 0; overflow-wrap: anywhere; }
+  .wave-box { position: relative; cursor: pointer; }
+  .wave-progress { position: absolute; top: 0; bottom: 0; left: 0; width: 0; pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .wave-progress.on { border-right: 2px solid var(--accent); }
   .review .wave { height: 48px; width: 100%; display: block; }
   .review .wave path { fill: var(--accent); }
   .review-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
@@ -263,7 +267,8 @@
   .clip .info { display: grid; gap: 2px; min-width: 0; }
   .clip .meta { font-size: 12px; color: var(--muted); }
   .clip .transcript { overflow-wrap: anywhere; }
-  .clip .wave { grid-column: 1 / -1; height: 36px; width: 100%; display: block; }
+  .clip .wave-box { grid-column: 1 / -1; }
+  .clip .wave { height: 36px; width: 100%; display: block; }
   .clip .wave path { fill: var(--accent); }
   .clip .actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
   .clip .actions button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -1621,6 +1626,7 @@ const CLIP_STATUS = { non_classe: "Non classés", bon: "Bons", faux: "Faux", ign
 const wake = { satellite: "", status: "non_classe", clips: [], counts: {}, enabled: true,
                index: 0, audio: null, total: 0, mode: "review",
                limit: 100, rows: null, // list: clips asked for, their rows (updated in place)
+               playingId: null, // the clip of wake.audio
                listened: new Set() }; // clips heard: only those can be validated
 const review = { queue: [], toReview: 0, doneToday: 0, skipped: [], undo: [], blocked: false,
                  pending: false }; // a choice being sent: no other one meanwhile
@@ -1770,8 +1776,9 @@ function reviewCard() {
        clip.transcript === null || clip.transcript === undefined
          ? el("em", {}, clip.stt_error ? `(${clip.stt_error})` : "(rien)") : `« ${clip.transcript} »`),
     clip.response ? el("p", { class: "transcript" }, "Réponse de Jarvis : ", `« ${clip.response} »`) : null,
-    waveform(clip.peaks || []),
-    el("button", { type: "button", onclick: () => playClip(clip, true) }, "▶ Réécouter ", el("kbd", {}, "Espace")),
+    clipWave(clip, true),
+    el("button", { type: "button", class: "play-toggle", onclick: () => toggleClip(clip, true) },
+       clipIsPlaying(clip) ? "⏸ Pause " : "▶ Réécouter ", el("kbd", {}, "Espace")),
     !heard ? el("p", { class: "help" }, review.blocked
       ? "Le navigateur a bloqué la lecture automatique : touchez « Réécouter »."
       : "Écoutez l'extrait jusqu'au mot-clé avant de décider.") : null,
@@ -1802,28 +1809,95 @@ async function loadClips() {
   renderWake();
 }
 
-function playClip(clip, inReview = false) {
+/* The satellites send silence to Home Assistant while a clip plays here:
+   heard by their microphones, it would wake the assistant. */
+function clipQuiet(seconds) {
+  fetch("api/wake_clips/playing", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ seconds }),
+  }).catch(() => { /* the app's own limit ends it anyway */ });
+}
+
+const clipIsPlaying = (clip) =>
+  !!wake.audio && wake.playingId === clip.id && !wake.audio.paused && !wake.audio.ended;
+
+function playClip(clip, inReview = false, from = 0) {
   if (wake.audio) wake.audio.pause();
-  wake.audio = new Audio(`api/wake_clips/audio?id=${encodeURIComponent(clip.id)}`);
+  const previous = wake.playingId;
+  const audio = new Audio(`api/wake_clips/audio?id=${encodeURIComponent(clip.id)}`);
+  wake.audio = audio;
+  wake.playingId = clip.id;
+  if (previous && previous !== clip.id && wake.mode === "list") {
+    // Its row shows "▶" again (its own pause event is ignored: replaced)
+    refreshClipRows(wake.clips.findIndex((c) => c.id === previous));
+  }
   // Heard once played up to the wake word (2.5 s in, where it was
   // detected) or to its end: the validation buttons wake up then
-  const audio = wake.audio;
   const heard = () => {
     if (wake.listened.has(clip.id)) return;
     wake.listened.add(clip.id);
     review.blocked = false;
     refreshClip(clip);
   };
-  audio.addEventListener("playing", () => { review.blocked = false; });
+  if (from > 0) {
+    audio.addEventListener("loadedmetadata", () => {
+      audio.currentTime = from * (audio.duration || 0);
+    }, { once: true });
+  }
+  audio.addEventListener("playing", () => {
+    review.blocked = false;
+    const left = (audio.duration || clip.duration_s || 3) - audio.currentTime;
+    clipQuiet(left + 1.5);
+    refreshClip(clip);
+    tickClipProgress();
+  });
+  const stopped = () => {
+    if (wake.audio !== audio) return; // replaced: the new one owns the silence
+    clipQuiet(0);
+    refreshClip(clip);
+  };
+  audio.addEventListener("pause", stopped);
+  audio.addEventListener("ended", () => { heard(); stopped(); });
   audio.addEventListener("timeupdate", () => {
     const enough = Math.min(CLIP_WAKE_AT_S, (audio.duration || CLIP_WAKE_AT_S) - 0.1);
     if (audio.currentTime >= enough) heard();
   });
-  audio.addEventListener("ended", heard);
-  wake.audio.play().catch((err) => {
+  audio.play().catch((err) => {
     if (inReview && err.name === "NotAllowedError") { review.blocked = true; refreshReview(); }
     else say(`Lecture impossible : ${err}`, "error");
   });
+}
+
+/* The play button and Space: pause the clip playing, or play it again. */
+function toggleClip(clip, inReview = false) {
+  const audio = wake.audio;
+  if (audio && wake.playingId === clip.id && !audio.ended) {
+    if (audio.paused) audio.play().catch(() => playClip(clip, inReview));
+    else audio.pause();
+    return;
+  }
+  playClip(clip, inReview);
+}
+
+function stopClip() {
+  if (!wake.audio) return;
+  const audio = wake.audio;
+  wake.audio = null;
+  wake.playingId = null;
+  audio.pause();
+  clipQuiet(0);
+}
+
+/* Progress of the clip playing, on its waveform (updated every frame). */
+function tickClipProgress() {
+  const audio = wake.audio;
+  for (const bar of document.querySelectorAll("[data-progress]")) {
+    const current = audio && bar.dataset.progress === wake.playingId && audio.duration;
+    const done = current ? Math.min(1, audio.currentTime / audio.duration) : 0;
+    bar.style.width = `${(done * 100).toFixed(2)}%`;
+    bar.classList.toggle("on", !!current && done > 0 && !audio.ended);
+  }
+  if (audio && !audio.paused && !audio.ended) requestAnimationFrame(tickClipProgress);
 }
 
 async function classifyClip(clip, status) {
@@ -1842,6 +1916,28 @@ async function classifyClip(clip, status) {
   } catch (err) {
     say(`Classement impossible : ${err.message || err}`, "error");
   }
+}
+
+/* The clip's waveform with its playback progress; a click plays it from
+   there. */
+function clipWave(clip, inReview = false) {
+  const progress = el("div", { class: "wave-progress", "data-progress": clip.id });
+  const box = el("div", { class: "wave-box", title: "Cliquer pour écouter à partir d'ici" },
+    waveform(clip.peaks || []), progress);
+  box.addEventListener("click", (event) => {
+    const rect = box.getBoundingClientRect();
+    const at = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const audio = wake.audio;
+    if (audio && wake.playingId === clip.id && audio.duration) {
+      audio.currentTime = at * audio.duration;
+      if (audio.paused || audio.ended) audio.play().catch(() => {});
+      tickClipProgress();
+    } else {
+      playClip(clip, inReview, at);
+    }
+  });
+  requestAnimationFrame(tickClipProgress); // (drawn again: keep the progress)
+  return box;
 }
 
 function waveform(peaks) {
@@ -1870,19 +1966,20 @@ function clipRow(clip, index) {
     onclick: () => { wake.index = index; classifyClip(clip, status); },
   }, text, " ", el("kbd", {}, key));
   const row = el("div", { class: `clip${index === wake.index ? " selected" : ""}` },
-    el("button", { type: "button", title: "Écouter", onclick: () => {
+    el("button", { type: "button", class: "play-toggle",
+                   title: clipIsPlaying(clip) ? "Pause" : "Écouter", onclick: () => {
       const previous = wake.index;
       wake.index = index;
-      playClip(clip);
+      toggleClip(clip);
       refreshClipRows(previous, index);
-    } }, "▶"),
+    } }, clipIsPlaying(clip) ? "⏸" : "▶"),
     el("div", { class: "info" },
       el("span", { class: "meta" }, `${when} · ${clip.satellite} · ${clip.wake_word || "?"}`,
          clip.status === "non_classe" && clip.suggestion !== "a_verifier"
            ? el("span", { class: `pill ${clip.suggestion}` }, SUGGESTION_TEXT[clip.suggestion]) : null),
       el("span", { class: "transcript" }, transcript,
          clip.response ? el("span", { class: "meta" }, ` → « ${clip.response} »`) : null)),
-    waveform(clip.peaks || []),
+    clipWave(clip),
     el("div", { class: "actions" },
       button("bon", "Bon mot-clé", "B"), button("faux", "Faux déclenchement", "F"),
       button("ignore", "Ignorer", "I")));
@@ -1962,7 +2059,7 @@ document.addEventListener("keydown", (event) => {
     if (key === "o") decide("bon");
     else if (key === "n") decide("faux");
     else if (key === "i") decide("ignore");
-    else if (key === " ") playClip(current, true);
+    else if (key === " ") toggleClip(current, true);
     else if (key === "arrowright") skipClip();
     else return;
     event.preventDefault();
@@ -1975,7 +2072,7 @@ document.addEventListener("keydown", (event) => {
   } else if (key === "arrowup" || key === "arrowleft") {
     wake.index = Math.max(wake.index - 1, 0);
   } else if (clip && key === " ") {
-    playClip(clip);
+    toggleClip(clip);
   } else if (clip && { b: 1, f: 1, i: 1 }[key]) {
     // Like the buttons: only a clip that has been heard is validated
     if (!wake.listened.has(clip.id)) {
@@ -2005,7 +2102,7 @@ function showTab(name) {
   if (name === "calibration") openCalibration();
   else closeCalibration();
   if (name === "wake") openWake();
-  else if (wake.audio) { wake.audio.pause(); wake.audio = null; } // not on, out of sight
+  else stopClip(); // not on, out of sight (and the wake word back)
 }
 
 for (const tab of document.querySelectorAll(".tab")) {

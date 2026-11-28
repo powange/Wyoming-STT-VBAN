@@ -214,5 +214,43 @@ for _name in dir(test_early_wake.EarlyWakeTest):
         setattr(MicMuteCasesTest, _name, None)
 
 
+class ClipPlaybackTest(test_followup.FollowupTest):
+    """A wake word clip played in the interface: silence to HA meanwhile."""
+
+    mic = test_early_wake.EarlyWakeTest.mic
+
+    async def loud_chunks(self, seconds: float) -> int:
+        loud, deadline = 0, time.monotonic() + seconds
+        while (left := deadline - time.monotonic()) > 0:
+            try:
+                event = await asyncio.wait_for(self.ha.read_event(), left)
+            except asyncio.TimeoutError:
+                break
+            if event.type == "audio-chunk" and max(
+                    abs(s) for s in array.array("h", event.payload)) > LOUD:
+                loud += 1
+        return loud
+
+    async def test_clip_doesnt_reach_the_wake_word(self) -> None:
+        from wyoming_vban.satellite import CLIP_PLAYBACK
+        await self.next_run()
+        feed = asyncio.create_task(self.mic(lambda now: 8000))  # the clip heard by the mic
+        try:
+            CLIP_PLAYBACK.quiet(1.0)
+            await asyncio.sleep(0.2)  # (chunks already on their way)
+            self.assertEqual(await self.loud_chunks(0.7), 0)
+            CLIP_PLAYBACK.quiet(0)  # paused: the real mic again
+            self.assertGreater(await self.loud_chunks(0.5), 0)
+        finally:
+            CLIP_PLAYBACK.quiet(0)
+            feed.cancel()
+            await asyncio.gather(feed, return_exceptions=True)
+
+
+for _name in dir(test_followup.FollowupTest):
+    if _name.startswith("test_") and _name not in ClipPlaybackTest.__dict__:
+        setattr(ClipPlaybackTest, _name, None)
+
+
 if __name__ == "__main__":
     unittest.main()

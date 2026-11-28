@@ -28,6 +28,7 @@ from .ha_ws import HaCommandError, HaUnavailable
 from .media_player import build_wav
 from .mic_filter import MicFilter
 from .runtime import AppRuntime, SatelliteRunner
+from .satellite import CLIP_PLAYBACK
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -123,6 +124,7 @@ class WebUI:
         app.router.add_get("/api/wake_clips", self._clips_list)
         app.router.add_get("/api/wake_clips/audio", self._clips_audio)
         app.router.add_post("/api/wake_clips/classify", self._clips_classify)
+        app.router.add_post("/api/wake_clips/playing", self._clips_playing)
         app.router.add_get("/api/wake_clips/review", self._clips_review)
         self._runner = web.AppRunner(app, access_log=None)
         await self._runner.setup()
@@ -779,6 +781,20 @@ class WebUI:
         if not clip_id.replace("-", "").isalnum() or not store.has(clip_id):
             raise web.HTTPNotFound(text="Extrait inconnu")
         return web.FileResponse(store.wav_path(clip_id), headers={"Cache-Control": "no-store"})
+
+    async def _clips_playing(self, request: web.Request) -> web.Response:
+        """A clip plays in the page ({"seconds": its remaining length, 0 at
+        pause or end}): the satellites send silence to HA meanwhile, so the
+        clip doesn't wake the assistant."""
+        body = await self._json(request)
+        try:
+            seconds = float(body.get("seconds", 0))
+            if not math.isfinite(seconds):
+                raise ValueError("seconds")
+        except (TypeError, ValueError):
+            return web.json_response({"error": "Requête invalide"}, status=400)
+        CLIP_PLAYBACK.quiet(seconds)
+        return web.json_response({"ok": True, "max_s": CLIP_PLAYBACK.MAX_S})
 
     async def _clips_classify(self, request: web.Request) -> web.Response:
         store = self._clip_store()

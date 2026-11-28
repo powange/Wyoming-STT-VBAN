@@ -399,6 +399,13 @@ work once it has been heard:
 The **Liste** mode shows all clips by room and status (keys B, F, I, arrows)
 and the count of good and false triggers per room and day.
 
+While a clip plays, its button turns into **Pause** (Space too) and its
+progress runs over its waveform; a click on the waveform plays from there.
+Meanwhile every satellite sends silence to Home Assistant instead of its
+microphone: a clip heard by a satellite doesn't wake the assistant (a command
+being listened to is never cut). The real microphone comes back at pause, at
+the end, when leaving the tab, or after 30 s at most.
+
 - **notify_review** (default `false`): a Home Assistant notification "X
   extraits du mot-clé à revoir" while more than 20 wait, with a link to the
   app.
