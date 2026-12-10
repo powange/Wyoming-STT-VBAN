@@ -32,6 +32,8 @@ from .calibration import CLIP_THRESHOLD, LevelMeter
 from .end_of_speech import EndOfSpeechSettings
 from .prewarm import EVENT_TYPE as PREWARM_EVENT
 from .prewarm import Prewarmer
+from .vision_crop import EVENT_TYPE as VISION_CROP_EVENT
+from .vision_crop import VisionCropper
 from .calibration import _clipped as calibration_clipped
 from .mic_filter import MicFilter
 from .mirror import SatelliteMirrors
@@ -972,6 +974,7 @@ class AppRuntime:
             lambda: self._watcher, lambda: self._runners,
             lambda: self.options.prewarm_idle_minutes if self.options else 0,
         )
+        self.vision_cropper = VisionCropper(lambda: self._watcher)
         self.publisher = ExchangePublisher(False, None)
 
     @property
@@ -1052,6 +1055,8 @@ class AppRuntime:
             self._watcher.add_event_listener("jarvis_faux_declenchement", self._on_false_wake)
             # Warm the conversation agent with each satellite's context
             self._watcher.add_event_listener(PREWARM_EVENT, self.prewarmer.on_event)
+            # Camera photo cropped around the person (regarder_la_camera)
+            self._watcher.add_event_listener(VISION_CROP_EVENT, self.vision_cropper.on_event)
             self._ha_audio = HaAudioSync(self._watcher, self._on_ha_mic, self._on_assist_state)
             self._watcher_task = asyncio.create_task(self._watcher.run())
             self._watcher_task.add_done_callback(_log_task_failure("HA WebSocket"))

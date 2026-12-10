@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.22.0
+
+- **Camera photo cropped around the person** for the vision analysis. On 10/12, 18:09, Jarvis counted five fingers for four: in the 2K photo of the Bureau the hand is about 60 px wide, and Gemini guessed. New HA event **`jarvis_vision_recadrer`** (data: `source` and `destination`, JPEG files under `/media`; `camera`, the Frigate camera name; `jeton`): the app asks the Frigate integration for the person seen now on that camera (`frigate/events/get`), crops the photo around them with ffmpeg (margins: 35 % of their height above the head for a raised hand, 45 % of their width on each side, 15 % below), and answers with **`jarvis_vision_recadree`** (`jeton`, `ok`, `box`). Nobody seen (or seen more than 15 s ago), Frigate unreachable, an error: `ok` is false and the script sends the whole photo. The app now maps `/media` (read and write). Log: `Vision crop: bureau around the person (36 % × 62 % of the frame)`.
+
 ## 3.21.1
 
 - **`jarvis_parole` after 1 s of speech** (was 0.3 s): the TV words heard after a false wake word last 0.4 to 0.7 s (« Si. », « Alors... », « On a dit... » on 10/12) and still muted the TV briefly. A request has more than 1 s of speech; WhoSpeaks also takes less than 1 s as too short. A shorter command ending before (« Stop. ») fires none.

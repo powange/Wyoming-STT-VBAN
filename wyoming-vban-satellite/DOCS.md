@@ -349,6 +349,7 @@ conversation): nothing is played, no `jarvis_echange`, no change of state.
 A busy satellite is warmed 30 s later; 90 s at most each.
 
 - HA event **`jarvis_prechauffage`** (data `satellites`: optional list of names, all by default), e.g. from an automation at start-up, at 00:01 and every hour.
+- HA event **`jarvis_vision_recadrer`** (data: `source`, `destination`: JPEG files under `/media`, different; `camera`: Frigate camera name; `jeton`): crops the photo around the person Frigate sees now on that camera (in progress, or ended less than 15 s ago; the largest if several), with room above the head and on the sides for the hands. Answer: event `jarvis_vision_recadree` (`jeton`, `ok`, `box` = Frigate's person box x, y, width, height in fractions of the frame). `ok: false` when nobody is seen or anything fails: use the whole photo then. Needs the Frigate integration (instance `frigate`) and the HA connection of the app (on with `publish_exchanges`).
 - **prewarm_idle_minutes** (global, default 0 = off): warmed again after this many minutes without a question from the satellite.
 
 Log: `Prewarm Bureau: 3.9 s` (under ~6 s the cache was good; 20 s and more the prompt was read again).
