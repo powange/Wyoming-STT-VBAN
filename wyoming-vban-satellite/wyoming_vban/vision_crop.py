@@ -72,9 +72,31 @@ def person_box(events: Sequence[dict[str, Any]], now: float) -> Optional[Box]:
             continue
         if w <= 0 or h <= 0:
             continue
+        x, y = _moved(event.get("data") or {}, x, y, w, h)
         if best is None or w * h > best[2] * best[3]:
             best = (x, y, w, h)
     return best
+
+
+def _moved(data: dict[str, Any], x: float, y: float, w: float, h: float
+           ) -> tuple[float, float]:
+    """The box of an event is the one of its best snapshot, not where the
+    person is now (10/12 18:24, Salon: the box was where Pierre came in,
+    he had sat down at the other side of the room). Frigate's path_data
+    gives the later positions (bottom centre of the box): move the box
+    there, keeping its size."""
+    path = data.get("path_data")
+    if not isinstance(path, list) or not path:
+        return x, y
+    try:
+        (px, py), when = path[-1]
+        px, py, when = float(px), float(py), float(when)
+    except (TypeError, ValueError):
+        return x, y
+    snapshot = data.get("snapshot_frame_time")
+    if isinstance(snapshot, (int, float)) and when <= float(snapshot):
+        return x, y
+    return px - w / 2, py - h
 
 
 def crop_region(box: Box) -> Box:

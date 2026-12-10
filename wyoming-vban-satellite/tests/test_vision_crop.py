@@ -56,6 +56,23 @@ class PersonBoxTest(unittest.TestCase):
         small = {**EVENT, "data": {"box": [0.1, 0.1, 0.05, 0.1]}}
         self.assertEqual(person_box([small, EVENT], NOW)[2], 0.18046875)
 
+    def test_moved_since_the_snapshot(self):
+        # 10/12 18:24, Salon: snapshot when Pierre came in on the right,
+        # path_data shows him further left
+        event = {**EVENT, "data": {
+            "box": [0.703125, 0.3389, 0.1828125, 0.6583], "snapshot_frame_time": 464.48,
+            "path_data": [[[0.7945, 0.9972], 464.48], [[0.3375, 0.8542], 467.95]],
+        }}
+        x, y, w, h = person_box([event], NOW)
+        self.assertAlmostEqual(x + w / 2, 0.3375)
+        self.assertAlmostEqual(y + h, 0.8542)
+        self.assertAlmostEqual(w, 0.1828125)
+
+    def test_path_before_the_snapshot_ignored(self):
+        event = {**EVENT, "data": {**EVENT["data"], "snapshot_frame_time": 500.0,
+                                   "path_data": [[[0.1, 0.9], 400.0]]}}
+        self.assertEqual(person_box([event], NOW)[0], 0.61015625)
+
     def test_bad_boxes(self):
         events = [{**EVENT, "data": {}}, {**EVENT, "data": {"box": [1, 2]}},
                   {**EVENT, "data": {"box": ["a", 0, 0, 0]}},
