@@ -543,8 +543,11 @@ class SatelliteRunner:
     # Cast keep awake
 
     KEEP_AWAKE_EVERY_S = 240.0  # Cast closes its app after 5 min idle
-    SILENCE_WAV = build_wav(bytes(int(WYOMING_RATE * 0.2) * WYOMING_WIDTH),
-                            WYOMING_RATE, WYOMING_WIDTH, WYOMING_CHANNELS)
+    # 0.5 s at 22050 Hz, the format of the responses and sounds Cast plays
+    # fine. The former 0.2 s at 16 kHz of pure zeros failed to load every
+    # time on a Nest Mini ("Failed to cast media", 530 times in 36 h). A
+    # ±1 LSB pattern (-90 dBFS, inaudible) instead of digital zero.
+    SILENCE_WAV = build_wav(b"\x01\x00\xff\xff" * (22050 // 4), 22050, 2, 1)
 
     async def _keep_cast_awake(self) -> None:
         """media_player.keep_awake: a short silence every 4 min while the

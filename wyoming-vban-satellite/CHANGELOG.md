@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.18.1
+
+- **Cast keep awake fixed**: the silence played every 4 min (`media_player.keep_awake`) failed to load on the Bureau's Nest Mini every time (HA log: `Failed to cast media http://…:10802/tts/….wav`, 530 times in 36 h). It was 0.2 s of digital zero at 16 kHz; it is now 0.5 s at 22050 Hz, the format of the responses and sounds that Cast plays fine, with an inaudible ±1 LSB pattern instead of pure zeros.
+
 ## 3.18.0
 
 From the review of the exchanges of 2 to 9/12: 13 of the 15 exchanges of 9/12 were TV heard after a false wake word, each keeping the conversation agent busy for about 30 s (and the TV muted), and two error messages were read aloud.
