@@ -310,6 +310,7 @@ class SatelliteRunner:
             mic_tail_s=cfg.mic_mute_tail_ms / 1000,
             beep_output=cfg.followup_beep_output,
             stt_timeout_s=cfg.stt_timeout_s,
+            background_words=cfg.background_words,
         )
         self.end_of_speech = EndOfSpeechSettings(
             enabled=cfg.end_of_speech_enabled, silence_ms=cfg.end_of_speech_silence_ms,
@@ -748,6 +749,7 @@ class SatelliteRunner:
         self.followup.mic_tail_s = cfg.mic_mute_tail_ms / 1000
         self.followup.beep_output = cfg.followup_beep_output
         self.followup.stt_timeout_s = cfg.stt_timeout_s
+        self.followup.background_words = cfg.background_words
         # Handlers hold this object: change its content
         for field in dataclasses.fields(WaitingCues):
             setattr(self.cues, field.name, getattr(cues, field.name))

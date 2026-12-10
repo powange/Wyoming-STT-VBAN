@@ -12,6 +12,9 @@ configuration:
       wake_clips:
         name: Keep wake word clips
         description: Keep this satellite's wake word clips when wake_clips is enabled (default on)
+      background_words:
+        name: Background speech (words)
+        description: A transcript longer than this many words is taken for TV, radio or a conversation heard after a false wake word; nothing is answered and the connection is reset so Home Assistant cancels the run (0 = off, default 25)
       stt_timeout_s:
         name: Transcription timeout (s)
         description: Once the satellite has ended the listening, Home Assistant's transcript is awaited this long; then the satellite resets its connection (like toggling Mute), 5 to 120 (default 15)

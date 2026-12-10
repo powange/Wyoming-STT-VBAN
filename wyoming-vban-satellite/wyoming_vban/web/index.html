@@ -655,6 +655,9 @@ function followupSection(sat, output) {
     on && el("div", { class: "sub" }, grid(
       field(fu, "timeout_s", { label: "Délai sans parole (s)", type: "number",
             min: 3, max: 30, placeholder: "8", help: "compté à l'ouverture réelle de l'écoute" }),
+      field(sat, "background_words", { label: "Bruit de fond (mots)", type: "number",
+            min: 0, max: 200, placeholder: "25",
+            help: "au-delà de ce nombre de mots, la phrase est prise pour la télé : pas de réponse (0 = désactivé)" }),
       field(sat, "stt_timeout_s", { label: "Délai de transcription (s)", type: "number",
             min: 5, max: 120, placeholder: "15",
             help: "transcription attendue après la fin de l'écoute ; au-delà, le satellite se reconnecte à Home Assistant" }),

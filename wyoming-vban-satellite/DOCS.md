@@ -355,6 +355,11 @@ Log: `Prewarm Bureau: 3.9 s` (under ~6 s the cache was good; 20 s and more the p
 
 **deaf_watchdog_minutes** (global, default 0 = off): a warning in the log when a satellite heard speech at least 3 times (its level well above the background, after a quiet second) but no wake word for this many minutes. Nothing is reset automatically: toggle "Muet" in Home Assistant.
 
+### Background speech and error responses
+
+- Satellite option **background_words** (0–200, default 25, 0 = off): a transcript longer than this many words is taken for TV, radio or a conversation heard after a false wake word. Nothing is answered: the satellite resets its connection (as with `stt_timeout_s`), so Home Assistant cancels its run instead of leaving the conversation agent working on it, and reconnects about 3 s later. The exchange is still published as `jarvis_echange` with an empty `response` and `ignored: background_speech`. Log: `Background speech (N words, limit 25): run dropped, no answer`. A real request rarely has more than 20 words; raise the limit if a long dictation gets dropped.
+- **Error responses are not read aloud**: when the response text is an error message of the conversation agent or of Home Assistant (`API error: …`, `Error talking to API`, `Unexpected error…`), its audio is replaced by a short low two-note sound. The text is still published in `jarvis_echange`. Only when the text comes before the audio (a non-streamed response, as errors are). Log: `Error response not read aloud: …`.
+
 ### Wake word clips (`wake_clips` block)
 
 To retrain the wake word model on what really triggers it, the app can keep

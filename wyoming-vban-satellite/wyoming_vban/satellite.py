@@ -121,6 +121,10 @@ class FollowupSettings:
     # The satellite ended the listening (end of speech, no speech in a
     # follow-up): HA's transcript or error awaited this long (stt_timeout_s)
     stt_timeout_s: float = 15.0
+    # A transcript longer than this many words is background speech (TV,
+    # radio, a conversation), not a request: the run is dropped before the
+    # conversation agent answers (0: off). See background_words.
+    background_words: int = 0
 
 
 def make_tones(rate: int, notes: list[tuple[float, float]], volume: float) -> bytes:
@@ -180,6 +184,21 @@ class Cue:
 THINKING_NOTES = [(660.0, 0.12), (520.0, 0.12)]  # two soft falling notes
 SEARCH_NOTES = [(520.0, 0.08), (660.0, 0.08), (880.0, 0.08)]  # three rising
 LISTEN_END_NOTES = [(1200.0, 0.06)]  # short high blip: request recorded
+# Played instead of an error text the agent returned (two low notes)
+ERROR_NOTES = [(440.0, 0.15), (330.0, 0.25)]
+
+# A response that is an error message of the conversation agent or of Home
+# Assistant ("API error: … Context size has been exceeded"): never read aloud
+AGENT_ERROR = re.compile(
+    r"^\s*(api error|error talking to|unexpected error|an unexpected error"
+    r"|erreur inattendue|une erreur inattendue|sorry, i had a problem)",
+    re.IGNORECASE,
+)
+
+
+def count_words(text: str) -> int:
+    """Words of a transcript (letters or digits, apostrophes kept inside)."""
+    return len(re.findall(r"\w+(?:['’]\w+)*", text))
 
 
 @dataclass
@@ -454,6 +473,8 @@ class VbanSatelliteHandler(AsyncEventHandler):
         self._mic_filter = mic_filter
         self._last_transcript = ""
         self._last_transcript_at = 0.0
+        # This run's response is an error message (replaced by a sound)
+        self._response_is_error = False
         # A response cut by a newer TTS stream hands its run end over to it
         self._playback_seq: Optional[int] = None
         self._was_paused = False  # resumed by RunSatellite (maybe no Describe)
@@ -645,6 +666,10 @@ class VbanSatelliteHandler(AsyncEventHandler):
             self._last_transcript = Transcript.from_event(event).text or ""
             self._clip_note(transcript=self._last_transcript)
             self._last_transcript_at = time.monotonic()
+            self._response_is_error = False
+            if self._is_background_speech(self._last_transcript):
+                self._drop_background_speech()
+                return True
             self._start_thinking()
             self._expire_transcript_later()
             if self._driven:
@@ -680,6 +705,13 @@ class VbanSatelliteHandler(AsyncEventHandler):
                 return True
             self._response_text_pending = False
             self._stop_thinking()
+            if AGENT_ERROR.search(text):
+                # Not read aloud: its audio (still to come, or buffered) is
+                # replaced by the error sound
+                _LOGGER.warning("Error response not read aloud: %s", text[:200])
+                self._response_is_error = True
+                if self._media_output is None and self._vban_sender is not None:
+                    self._vban_sender.clear_pending()
             self._clip_note(close=True, response=text)
             self._publish_exchange(text)
             if self._driven:
@@ -750,6 +782,8 @@ class VbanSatelliteHandler(AsyncEventHandler):
             self._tts_stream_bytes += len(chunk.audio)
             if self._mirrors:
                 self._mirrors.tts(chunk.audio, chunk.rate, chunk.width, chunk.channels)
+            if self._response_is_error and self._response_audio:
+                return True  # an error message: replaced by the error sound
             if self._media_output:
                 self._buffer_tts_chunk(chunk.audio)
                 return True
@@ -776,6 +810,19 @@ class VbanSatelliteHandler(AsyncEventHandler):
             if self._response_audio and not self._has_output():
                 _LOGGER.info("Response not played (output: none)")
             self._tts_receiving = False
+            if self._response_is_error and self._response_audio:
+                self._response_is_error = False
+                cue = self._error_cue()
+                if self._media_output:
+                    self._tts_pcm = bytearray(cue.pcm)
+                    self._tts_format = (cue.rate, cue.width, cue.channels)
+                elif self._vban_sender:
+                    self._vban_sender.clear_pending()
+                    try:
+                        self._vban_sender.send(cue.pcm, sample_rate=cue.rate,
+                                               width=cue.width, channels=cue.channels)
+                    except (audioop.error, ValueError) as err:
+                        _LOGGER.warning("Failed to send the error sound to VBAN: %s", err)
             # Run to end once the response has played (follow-up mode)
             seq = self._run_seq if (self._response_audio and self._driven) else None
             self._response_audio = False
@@ -1047,7 +1094,39 @@ class VbanSatelliteHandler(AsyncEventHandler):
 
     # ------------------------------------------------------------------
 
-    def _publish_exchange(self, response: str) -> None:
+    @staticmethod
+    @functools.lru_cache(maxsize=1)
+    def _error_cue() -> Cue:
+        return Cue.tones(ERROR_NOTES, 0.3)
+
+    def _is_background_speech(self, transcript: str) -> bool:
+        """Too many words for a request: TV, radio or a conversation heard
+        after a false wake word."""
+        limit = self._followup.background_words
+        return limit > 0 and count_words(transcript) > limit
+
+    def _drop_background_speech(self) -> None:
+        """Background speech: nothing is answered. The connection is reset
+        (like toggling "Muet"): Home Assistant cancels its run, so the
+        conversation agent isn't left working on it, and reconnects about
+        3 s later. The exchange is still published (response empty, ignored)."""
+        words = count_words(self._last_transcript)
+        _LOGGER.info(
+            "Background speech (%d words, limit %d): run dropped, no answer",
+            words, self._followup.background_words,
+        )
+        self._clip_note(close=True, response="(ignoré : bruit de fond)")
+        self._publish_exchange("", ignored="background_speech")
+        self._awaiting_response = False
+        self._response_text_pending = False
+        self._stt_active = False
+        reason = f"background speech ({words} words)"
+        if self._driven:
+            self._run_ended(self._run_seq, reason=reason, abandoned=True)
+        else:
+            _spawn(self._reset_connection(reason))
+
+    def _publish_exchange(self, response: str, ignored: str = "") -> None:
         """Fire a HA event with the user's request and the response.
 
         Only for a response following a transcript in the same run (not for
@@ -1062,6 +1141,8 @@ class VbanSatelliteHandler(AsyncEventHandler):
             "response": response,
             "followup": self._followup_active,
         }
+        if ignored:
+            data["ignored"] = ignored
 
         async def publish() -> None:
             assert self._exchange_publisher is not None

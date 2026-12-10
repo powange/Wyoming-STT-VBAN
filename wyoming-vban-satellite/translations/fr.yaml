@@ -12,6 +12,9 @@ configuration:
       wake_clips:
         name: Garder les extraits du mot-cle
         description: Garder les extraits du mot-cle de ce satellite quand wake_clips est active (active par defaut)
+      background_words:
+        name: Bruit de fond (mots)
+        description: Une transcription de plus de mots que cela est prise pour de la tele, de la radio ou une conversation entendue apres un faux mot-cle ; rien n'est repondu et la connexion est reinitialisee pour que Home Assistant annule la demande (0 = desactive, 25 par defaut)
       stt_timeout_s:
         name: Delai de transcription (s)
         description: Une fois l'ecoute terminee par le satellite, la transcription de Home Assistant est attendue ce temps ; ensuite le satellite reinitialise sa connexion (comme l'interrupteur Muet), 5 a 120 (15 par defaut)

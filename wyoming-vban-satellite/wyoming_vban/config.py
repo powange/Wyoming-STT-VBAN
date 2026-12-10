@@ -170,6 +170,9 @@ class SatelliteConfig:
     # The satellite ended the listening: HA's transcript awaited this long,
     # then the connection is reset (see VbanSatelliteHandler._reset_connection)
     stt_timeout_s: int = 15
+    # A transcript longer than this is background speech (TV, radio): the
+    # run is dropped before the agent answers (0: off)
+    background_words: int = 25
     # End of speech detected by the app during STT (see end_of_speech.py)
     end_of_speech_enabled: bool = False
     end_of_speech_silence_ms: int = 500
@@ -296,6 +299,7 @@ class SatelliteConfig:
             self.mic_mute_tail_ms = tail
 
         for name, low, high in (("stt_timeout_s", 5, 120),
+                                ("background_words", 0, 200),
                                 ("end_of_speech_silence_ms", 300, 2000),
                                 ("end_of_speech_min_listen_ms", 0, 5000)):
             value = max(low, min(high, int(getattr(self, name))))

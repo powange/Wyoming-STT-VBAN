@@ -1,6 +1,6 @@
 name: "Wyoming VBAN Satellite"
 description: "Use VBAN audio sources as Wyoming voice assistant satellites for Home Assistant"
-version: "3.17.0"
+version: "3.18.0"
 slug: wyoming-vban-satellite
 url: "https://github.com/powange/Wyoming-STT-VBAN"
 arch:
@@ -47,6 +47,7 @@ schema:
       output: "list(vban|media_player|none)?"
       wake_clips: "bool?"
       stt_timeout_s: "int(5,120)?"
+      background_words: "int(0,200)?"
       microphone:
         source: "list(vban|rtsp)?"
         rtsp_url: "str?"

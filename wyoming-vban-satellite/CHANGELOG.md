@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.18.0
+
+From the review of the exchanges of 2 to 9/12: 13 of the 15 exchanges of 9/12 were TV heard after a false wake word, each keeping the conversation agent busy for about 30 s (and the TV muted), and two error messages were read aloud.
+
+- **New satellite option `background_words`** (default 25, 0 = off): a transcript longer than this is background speech. No answer: the satellite resets its connection so Home Assistant cancels the run (the agent isn't left working on it) and reconnects about 3 s later. `jarvis_echange` is still published, with an empty response and `ignored: background_speech`. Log: `Background speech (N words, limit 25): run dropped, no answer`. In the satellite editor ("Bruit de fond (mots)").
+- **Error responses replaced by a sound**: "API error: Engine protocol predict stream returned an error: … Context size has been exceeded" (7/12 23:21, 9/12 22:12) was read aloud. A response text that is an agent or Home Assistant error now plays a short low two-note sound instead (log: `Error response not read aloud`); the text stays in `jarvis_echange`.
+
 ## 3.17.0
 
 - **Wake word clips: playing a clip no longer wakes the assistant.** While a clip plays in the Mot-clé tab, every satellite sends silence to Home Assistant instead of its microphone (log: `Wake word paused: a clip plays in the interface`), until the pause, the end, leaving the tab, or 30 s at most. A command being listened to is never cut.
