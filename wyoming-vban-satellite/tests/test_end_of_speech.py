@@ -201,6 +201,11 @@ class EndOfSpeechRunTest(test_followup.FollowupTest):
         speech_events = [d for t, d in self.publisher.events if t == "jarvis_parole"]
         self.assertEqual(speech_events, [{"satellite": "Bureau", "followup": False}])
 
+    async def test_no_speech_event_for_a_short_word(self) -> None:
+        await self.listen(noise(0.6) + speech(0.6) + noise(2.0, seed=3), 3.5)
+        await asyncio.sleep(0.05)
+        self.assertNotIn("jarvis_parole", [t for t, _ in self.publisher.events])
+
     async def test_no_speech_event_without_speech(self) -> None:
         await self.listen(noise(3.0), 3.0)
         await asyncio.sleep(0.05)
@@ -209,6 +214,9 @@ class EndOfSpeechRunTest(test_followup.FollowupTest):
 
 class EndOfSpeechOffTest(EndOfSpeechRunTest):
     eos = EndOfSpeechSettings(enabled=False)
+
+    async def test_no_speech_event_for_a_short_word(self) -> None:
+        pass
 
     async def test_speech_event_once_when_speech_starts(self) -> None:
         pass  # detector not armed: no jarvis_parole

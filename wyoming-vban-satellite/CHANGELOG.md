@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.21.1
+
+- **`jarvis_parole` after 1 s of speech** (was 0.3 s): the TV words heard after a false wake word last 0.4 to 0.7 s (« Si. », « Alors... », « On a dit... » on 10/12) and still muted the TV briefly. A request has more than 1 s of speech; WhoSpeaks also takes less than 1 s as too short. A shorter command ending before (« Stop. ») fires none.
+
 ## 3.21.0
 
 - **A filler word alone is background speech too**: outside a follow-up, a transcript of at most 3 words that are all fillers (« Oui. », « Si. », « Hum. », « Ouais. », « Allez-y. », « D'accord. »…) is dropped like a long one, with no answer. On 10/12, after the TV said them following a false wake word, the agent answered "Je n'ai pas de commande spécifique…" and the living room TV stayed muted, then lowered, for about 7 s. Still answered in a follow-up (the answer to a question). Off with `background_words: 0`. Log: `Background speech ('Oui.' alone): run dropped, no answer`.

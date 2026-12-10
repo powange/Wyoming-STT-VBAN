@@ -93,6 +93,10 @@ EXCHANGE_EVENT_TYPE = "jarvis_echange"  # HA event fired for each exchange
 # HA event fired once per listening, when real speech starts (e.g. to mute the
 # TV only then, not on a false wake word followed by nothing)
 SPEECH_EVENT_TYPE = "jarvis_parole"
+# Speech heard before jarvis_parole: TV words after a false wake word last
+# 0.4 to 0.7 s (« Si. », « Alors... », « On a dit... », 10/12), a request
+# more than 1 s; WhoSpeaks takes less than 1 s as too short too
+SPEECH_EVENT_S = 1.0
 
 FALLBACK_WARNING_INTERVAL_S = 60.0
 _last_fallback_warning: dict[str, float] = {}  # by speaker
@@ -2133,7 +2137,7 @@ class VbanSatelliteHandler(AsyncEventHandler):
                     if not self._substituted(time.monotonic()):
                         eos_end = self._eos.feed(pcm)
                         if (self._speech_pending
-                                and self._eos.speech_s >= EndOfSpeechDetector.MIN_SPEECH_S):
+                                and self._eos.speech_s >= SPEECH_EVENT_S - 1e-6):
                             self._speech_pending = False
                             self._publish_speech()
                 if eos_end is not None:
