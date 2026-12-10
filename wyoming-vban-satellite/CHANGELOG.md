@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.19.0
+
+- **New microphone option `max_listen_ms`** (default 8000, 0 = no limit): the listening of a request is ended at most 8 s after it opened, even if speech goes on. When other people talk in the room, or the TV plays, after your request, Home Assistant never hears the end of speech and transcribed everything with it (up to the background speech filter). Works without `end_of_speech`. Log: `Maximum listening reached (8.0 s, 5.2 s of speech): audio-stop`. In the satellite editor ("Écoute maximale (ms)").
+
 ## 3.18.1
 
 - **Cast keep awake fixed**: the silence played every 4 min (`media_player.keep_awake`) failed to load on the Bureau's Nest Mini every time (HA log: `Failed to cast media http://…:10802/tts/….wav`, 530 times in 36 h). It was 0.2 s of digital zero at 16 kHz; it is now 0.5 s at 22050 Hz, the format of the responses and sounds that Cast plays fine, with an inaudible ±1 LSB pattern instead of pure zeros.

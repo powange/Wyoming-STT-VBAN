@@ -8,6 +8,10 @@ speech, then silence_ms of silence, never before min_listen_ms of listening.
 With no speech at all nothing is sent: HA ends the run itself
 (stt-no-text-recognized). HA's VAD stays the safety net.
 
+max_listen_ms (on even without the end of speech) caps the listening: past
+it, audio-stop is sent whatever is heard, so a conversation or the TV going
+on after the request isn't sent too (reason "max_listen").
+
 A light VAD: 30 ms frames are speech when their level is SPEECH_MARGIN_DB
 above the background noise. The background follows the quietest frames:
 it drops at once to a quieter frame, rises slowly (FLOOR_RISE_DB_PER_S, so
@@ -31,6 +35,12 @@ class EndOfSpeechSettings:
     enabled: bool = False
     silence_ms: int = 500
     min_listen_ms: int = 1000
+    max_listen_ms: int = 0  # 0: no limit
+
+    @property
+    def active(self) -> bool:
+        """The detector follows the STT (end of speech or a maximum)."""
+        return self.enabled or self.max_listen_ms > 0
 
 
 class EndOfSpeechDetector:
@@ -47,6 +57,9 @@ class EndOfSpeechDetector:
         self._pending = bytearray()  # < one frame, for the next call
         self._silence_ms = 500
         self._min_listen_s = 1.0
+        self._max_listen_s = 0.0
+        self._silence_end = True
+        self.reason = ""  # why the last end was reached: end_of_speech, max_listen
         self.speech_s = 0.0
         self.silence_s = 0.0
         self.listened_s = 0.0
@@ -63,6 +76,9 @@ class EndOfSpeechDetector:
         self.armed = True
         self._silence_ms = settings.silence_ms
         self._min_listen_s = settings.min_listen_ms / 1000
+        self._max_listen_s = max(0, settings.max_listen_ms) / 1000
+        self._silence_end = settings.enabled
+        self.reason = ""
         self.speech_s = self.silence_s = self.listened_s = 0.0
 
     def disarm(self) -> None:
@@ -98,15 +114,20 @@ class EndOfSpeechDetector:
         if not self.armed:
             return False
         self.listened_s += self.FRAME_S
+        if self._max_listen_s and self.listened_s >= self._max_listen_s - 1e-6:
+            self.armed = False
+            self.reason = "max_listen"
+            return True
         if speech:
             self.speech_s += self.FRAME_S
             self.silence_s = 0.0
             return False
         if self.speech_s > 0:
             self.silence_s += self.FRAME_S
-        if (self.speech_s >= self.MIN_SPEECH_S
+        if (self._silence_end and self.speech_s >= self.MIN_SPEECH_S
                 and self.silence_s * 1000 >= self._silence_ms - 1e-6
                 and self.listened_s >= self._min_listen_s - 1e-6):
             self.armed = False
+            self.reason = "end_of_speech"
             return True
         return False

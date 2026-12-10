@@ -643,7 +643,10 @@ function microphoneSection(mic, satName) {
         field(mic, "end_of_speech_silence_ms", { label: "Silence de fin (ms)", type: "number",
               min: 300, max: 2000, placeholder: "500", help: "300 à 2000" }),
         field(mic, "end_of_speech_min_listen_ms", { label: "Écoute minimale (ms)", type: "number",
-              min: 0, max: 5000, placeholder: "1000", help: "0 à 5000, comptée à l'ouverture de l'écoute" }))));
+              min: 0, max: 5000, placeholder: "1000", help: "0 à 5000, comptée à l'ouverture de l'écoute" })),
+      grid(field(mic, "max_listen_ms", { label: "Écoute maximale (ms)", type: "number",
+            min: 0, max: 30000, placeholder: "8000",
+            help: "l'écoute est coupée après ce délai, même si on parle encore autour (0 = sans limite)" }))));
 }
 
 function followupSection(sat, output) {

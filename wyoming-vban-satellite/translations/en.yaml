@@ -73,6 +73,9 @@ configuration:
           end_of_speech_min_listen_ms:
             name: End of speech - minimum listening (ms)
             description: The listening is never ended earlier than this after it opened, 0 to 5000 (default 1000)
+          max_listen_ms:
+            name: Maximum listening (ms)
+            description: After this long since the listening opened, the app ends it whatever it hears, so the conversation or TV going on after the request is not sent too, 0 to 30000 (default 8000, 0 = no limit). Works without the end of speech detected by the app too
       vban_output:
         name: VBAN output
         description: Responses sent as a VBAN stream (leave empty if unused)

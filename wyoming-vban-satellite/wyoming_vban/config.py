@@ -48,6 +48,7 @@ OPTION_BLOCKS: dict[str, dict[str, str]] = {
         "end_of_speech": "end_of_speech_enabled",
         "end_of_speech_silence_ms": "end_of_speech_silence_ms",
         "end_of_speech_min_listen_ms": "end_of_speech_min_listen_ms",
+        "max_listen_ms": "max_listen_ms",
     },
     "vban_output": {
         "enabled": "tts_vban_enabled",
@@ -177,6 +178,8 @@ class SatelliteConfig:
     end_of_speech_enabled: bool = False
     end_of_speech_silence_ms: int = 500
     end_of_speech_min_listen_ms: int = 1000
+    # Listening capped (audio-stop sent) this long after it opened (0: off)
+    max_listen_ms: int = 8000
     followup_enabled: bool = True
     followup_beep: bool = True
     followup_timeout_s: int = 8
@@ -301,7 +304,8 @@ class SatelliteConfig:
         for name, low, high in (("stt_timeout_s", 5, 120),
                                 ("background_words", 0, 200),
                                 ("end_of_speech_silence_ms", 300, 2000),
-                                ("end_of_speech_min_listen_ms", 0, 5000)):
+                                ("end_of_speech_min_listen_ms", 0, 5000),
+                                ("max_listen_ms", 0, 30000)):
             value = max(low, min(high, int(getattr(self, name))))
             if value != getattr(self, name):
                 _LOGGER.warning(

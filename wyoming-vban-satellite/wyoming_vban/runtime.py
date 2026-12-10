@@ -315,6 +315,7 @@ class SatelliteRunner:
         self.end_of_speech = EndOfSpeechSettings(
             enabled=cfg.end_of_speech_enabled, silence_ms=cfg.end_of_speech_silence_ms,
             min_listen_ms=cfg.end_of_speech_min_listen_ms,
+            max_listen_ms=cfg.max_listen_ms,
         )
         # Last values of the satellite's HA microphone entities (if followed)
         self.ha_mic: Optional[HaMicSettings] = None
@@ -710,6 +711,10 @@ class SatelliteRunner:
             f"{cfg.end_of_speech_min_listen_ms} ms)" if cfg.end_of_speech_enabled
             else "off (Home Assistant's)",
         )
+        _LOGGER.info(
+            "  Maximum listening: %s",
+            f"{cfg.max_listen_ms} ms" if cfg.max_listen_ms else "off",
+        )
         if cfg.tts_output == "media_player":
             _LOGGER.info(
                 "  Media player %s: end margin %d ms, keep awake %s",
@@ -741,6 +746,7 @@ class SatelliteRunner:
         self.end_of_speech.enabled = cfg.end_of_speech_enabled
         self.end_of_speech.silence_ms = cfg.end_of_speech_silence_ms
         self.end_of_speech.min_listen_ms = cfg.end_of_speech_min_listen_ms
+        self.end_of_speech.max_listen_ms = cfg.max_listen_ms
         self.followup.beep = cfg.followup_beep
         self.followup.timeout_s = cfg.followup_timeout_s
         if self.followup.enabled != cfg.followup_enabled:

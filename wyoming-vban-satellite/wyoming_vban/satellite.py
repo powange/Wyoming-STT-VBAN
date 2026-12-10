@@ -646,7 +646,7 @@ class VbanSatelliteHandler(AsyncEventHandler):
             self._stt_active = True
             # STT starts (after the wake word, or a follow-up run): follow
             # the speech to end it without waiting for HA's VAD
-            if self._eos_settings.enabled and self._streaming and not self._mic_paused:
+            if self._eos_settings.active and self._streaming and not self._mic_paused:
                 self._eos.arm(self._eos_settings)
             return True
 
@@ -1636,10 +1636,16 @@ class VbanSatelliteHandler(AsyncEventHandler):
         """The speech is over: end the STT now (audio-stop), not ~1.7 s
         later with HA's VAD."""
         eos = self._eos
-        _LOGGER.info(
-            "End of speech: %.1f s of speech, audio-stop after %d ms of silence",
-            eos.speech_s, round(eos.silence_s * 1000),
-        )
+        if eos.reason == "max_listen":
+            _LOGGER.info(
+                "Maximum listening reached (%.1f s, %.1f s of speech): audio-stop",
+                eos.listened_s, eos.speech_s,
+            )
+        else:
+            _LOGGER.info(
+                "End of speech: %.1f s of speech, audio-stop after %d ms of silence",
+                eos.speech_s, round(eos.silence_s * 1000),
+            )
         await self.write_event(AudioStop().event())
         if self._driven:
             # The run is HA's until its transcript (or error); the mic waits
@@ -2085,7 +2091,7 @@ class VbanSatelliteHandler(AsyncEventHandler):
                 # End of speech: on the real audio sent (not the silence put
                 # in its place: beep, response, waiting sound)
                 eos_end = None
-                if self._eos_settings.enabled and pre_open is None and not self._mic_paused:
+                if self._eos_settings.active and pre_open is None and not self._mic_paused:
                     if not self._substituted(time.monotonic()):
                         eos_end = self._eos.feed(pcm)
                 if eos_end is not None:

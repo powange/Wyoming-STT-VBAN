@@ -73,6 +73,9 @@ configuration:
           end_of_speech_min_listen_ms:
             name: Fin de parole - ecoute minimale (ms)
             description: L'ecoute n'est jamais terminee avant ce delai apres son ouverture, 0 a 5000 (1000 par defaut)
+          max_listen_ms:
+            name: Ecoute maximale (ms)
+            description: Apres ce delai depuis l'ouverture de l'ecoute, l'app la termine quoi qu'elle entende, pour ne pas envoyer la conversation ou la tele qui suit la demande, 0 a 30000 (8000 par defaut, 0 = sans limite). Fonctionne aussi sans la fin de parole detectee par l'app
       vban_output:
         name: Sortie VBAN
         description: Reponses envoyees en flux VBAN (laisser vide si inutilise)

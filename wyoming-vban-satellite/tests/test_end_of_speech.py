@@ -87,6 +87,30 @@ class DetectorTest(unittest.TestCase):
         end = feed_all(detector, speech(1.0) + noise(3.0, seed=8))
         self.assertAlmostEqual((end / 2 / RATE - 1.0) * 1000, 1000, delta=40)
 
+    def test_maximum_listening_cuts_continuous_speech(self) -> None:
+        detector = self.detector(max_listen_ms=3000)
+        end = feed_all(detector, speech(6.0))  # someone else keeps talking
+        self.assertAlmostEqual(end / 2 / RATE, 3.0, delta=0.04)
+        self.assertEqual(detector.reason, "max_listen")
+
+    def test_maximum_listening_without_end_of_speech(self) -> None:
+        detector = EndOfSpeechDetector()
+        feed_all(detector, noise(1.0))
+        settings = EndOfSpeechSettings(enabled=False, max_listen_ms=2000)
+        self.assertTrue(settings.active)
+        detector.arm(settings)
+        end = feed_all(detector, speech(1.0) + noise(3.0, seed=9))  # no stop at the silence
+        self.assertAlmostEqual(end / 2 / RATE, 2.0, delta=0.04)
+        self.assertEqual(detector.reason, "max_listen")
+
+    def test_end_of_speech_before_maximum(self) -> None:
+        detector = self.detector(max_listen_ms=8000)
+        feed_all(detector, speech(1.0) + noise(2.0, seed=10))
+        self.assertEqual(detector.reason, "end_of_speech")
+
+    def test_off_by_default(self) -> None:
+        self.assertFalse(EndOfSpeechSettings().active)
+
     def test_not_armed_only_learns(self) -> None:
         detector = EndOfSpeechDetector()
         self.assertIsNone(feed_all(detector, noise(0.5) + speech(1.0) + noise(2.0)))
@@ -181,6 +205,26 @@ class EndOfSpeechOffTest(EndOfSpeechRunTest):
 
     async def test_pause_in_the_middle(self) -> None:
         pass
+
+
+class MaxListenRunTest(EndOfSpeechRunTest):
+    """End of speech off, maximum listening on: speech going on is cut."""
+
+    eos = EndOfSpeechSettings(enabled=False, max_listen_ms=2000)
+
+    async def test_sentence_then_silence(self) -> None:
+        with self.assertLogs("wyoming_vban.satellite", "INFO") as logs:
+            audio, stopped = await self.listen(speech(4.0), 4.0)
+        self.assertTrue(stopped)
+        self.assertAlmostEqual(len(audio) / 2 / RATE, 2.0, delta=0.15)
+        self.assertTrue(any("Maximum listening reached" in line for line in logs.output))
+
+    async def test_pause_in_the_middle(self) -> None:
+        pass
+
+    async def test_no_speech_left_to_ha(self) -> None:
+        _, stopped = await self.listen(noise(3.0), 3.0)
+        self.assertTrue(stopped)  # the maximum applies even without speech
 
 
 class EndOfSpeechFollowupTest(EndOfSpeechRunTest):
