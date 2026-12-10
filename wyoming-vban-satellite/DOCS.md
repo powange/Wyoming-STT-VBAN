@@ -143,6 +143,7 @@ seem to apply to them):
 - **end_of_speech_silence_ms**: silence after the speech that ends the listening, 300–2000 ms (default 500). Raise it if you pause in your sentences and get cut.
 - **end_of_speech_min_listen_ms**: the listening is never ended earlier than this after it opened, 0–5000 ms (default 1000).
 - **max_listen_ms**: the listening is ended (`audio-stop`) at most this long after it opened, whatever is heard, 0–30000 ms (default 8000, 0 = no limit). Works with `end_of_speech` off too. When other people keep talking, or the TV goes on, after your request, Home Assistant's detection never hears the end: without this, everything until it gives up is transcribed with your request. Log: `Maximum listening reached (8.0 s, 5.2 s of speech): audio-stop`.
+- **`jarvis_parole` event**: while `end_of_speech` or `max_listen_ms` is on (and `publish_exchanges`), the app fires the Home Assistant event `jarvis_parole` (`satellite`, `followup`) once per listening, as soon as 0.3 s of speech is heard. Trigger on it rather than on the satellite going to `listening` to act only when someone really speaks (e.g. mute the TV): a false wake word followed by nothing fires none.
 
 The **Calibrage** tab shows these settings with the background noise the app
 compares the speech with, and applies them without a restart.

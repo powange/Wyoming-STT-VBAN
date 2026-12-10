@@ -101,7 +101,7 @@ class SlowTranscriptTest(test_followup.FollowupTest):
             await asyncio.sleep(0.3)
             handler = self.handlers[-1]
             self.assertFalse(handler.in_exchange)
-            self.assertEqual(self.publisher.events, [])  # not published as an exchange
+            self.assertEqual([e for e in self.publisher.events if e[0] != "jarvis_parole"], [])  # not published as an exchange
         finally:
             feed.cancel()
             await asyncio.gather(feed, return_exceptions=True)

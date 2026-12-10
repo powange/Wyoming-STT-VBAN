@@ -90,6 +90,9 @@ def _spawn(coro) -> asyncio.Task:
 
 
 EXCHANGE_EVENT_TYPE = "jarvis_echange"  # HA event fired for each exchange
+# HA event fired once per listening, when real speech starts (e.g. to mute the
+# TV only then, not on a false wake word followed by nothing)
+SPEECH_EVENT_TYPE = "jarvis_parole"
 
 FALLBACK_WARNING_INTERVAL_S = 60.0
 _last_fallback_warning: dict[str, float] = {}  # by speaker
@@ -440,6 +443,7 @@ class VbanSatelliteHandler(AsyncEventHandler):
         # End of speech detected by the app during STT (shared settings)
         self._eos_settings = end_of_speech or EndOfSpeechSettings()
         self._eos = EndOfSpeechDetector()
+        self._speech_pending = False  # jarvis_parole not yet fired for this listening
         self._info = satellite_info
         self._vban_receiver = vban_receiver
         self._vban_sender = vban_sender
@@ -648,6 +652,7 @@ class VbanSatelliteHandler(AsyncEventHandler):
             # the speech to end it without waiting for HA's VAD
             if self._eos_settings.active and self._streaming and not self._mic_paused:
                 self._eos.arm(self._eos_settings)
+                self._speech_pending = True
             return True
 
         if event.type == "voice-stopped":
@@ -1125,6 +1130,15 @@ class VbanSatelliteHandler(AsyncEventHandler):
             self._run_ended(self._run_seq, reason=reason, abandoned=True)
         else:
             _spawn(self._reset_connection(reason))
+
+    def _publish_speech(self) -> None:
+        """Fire jarvis_parole: real speech started in this listening."""
+        _LOGGER.info("Speech started (%.1f s heard)", self._eos.speech_s)
+        if self._exchange_publisher is None:
+            return
+        data = {"satellite": self._satellite_name, "followup": self._followup_active}
+        publisher = self._exchange_publisher
+        _spawn(publisher.fire_event(SPEECH_EVENT_TYPE, data))
 
     def _publish_exchange(self, response: str, ignored: str = "") -> None:
         """Fire a HA event with the user's request and the response.
@@ -2094,6 +2108,10 @@ class VbanSatelliteHandler(AsyncEventHandler):
                 if self._eos_settings.active and pre_open is None and not self._mic_paused:
                     if not self._substituted(time.monotonic()):
                         eos_end = self._eos.feed(pcm)
+                        if (self._speech_pending
+                                and self._eos.speech_s >= EndOfSpeechDetector.MIN_SPEECH_S):
+                            self._speech_pending = False
+                            self._publish_speech()
                 if eos_end is not None:
                     pcm = pcm[:eos_end]  # the audio up to the end of speech
                 audio_buffer.extend(pcm)

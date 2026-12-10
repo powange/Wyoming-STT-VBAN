@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.20.0
+
+- **New HA event `jarvis_parole`** (`satellite`, `followup`), fired once per listening when real speech starts (0.3 s of speech, the threshold of the end of speech detection), with `publish_exchanges` on and `end_of_speech` or `max_listen_ms` on. A false wake word followed by nothing fires none. Meant to mute the TV only once someone speaks instead of on every wake (10/12: six false wakes in 25 min muted the living room TV for 1 to 2.5 s). Log: `Speech started (0.3 s heard)`.
+
 ## 3.19.0
 
 - **New microphone option `max_listen_ms`** (default 8000, 0 = no limit): the listening of a request is ended at most 8 s after it opened, even if speech goes on. When other people talk in the room, or the TV plays, after your request, Home Assistant never hears the end of speech and transcribed everything with it (up to the background speech filter). Works without `end_of_speech`. Log: `Maximum listening reached (8.0 s, 5.2 s of speech): audio-stop`. In the satellite editor ("Écoute maximale (ms)").
