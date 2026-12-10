@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.21.0
+
+- **A filler word alone is background speech too**: outside a follow-up, a transcript of at most 3 words that are all fillers (« Oui. », « Si. », « Hum. », « Ouais. », « Allez-y. », « D'accord. »…) is dropped like a long one, with no answer. On 10/12, after the TV said them following a false wake word, the agent answered "Je n'ai pas de commande spécifique…" and the living room TV stayed muted, then lowered, for about 7 s. Still answered in a follow-up (the answer to a question). Off with `background_words: 0`. Log: `Background speech ('Oui.' alone): run dropped, no answer`.
+
 ## 3.20.0
 
 - **New HA event `jarvis_parole`** (`satellite`, `followup`), fired once per listening when real speech starts (0.3 s of speech, the threshold of the end of speech detection), with `publish_exchanges` on and `end_of_speech` or `max_listen_ms` on. A false wake word followed by nothing fires none. Meant to mute the TV only once someone speaks instead of on every wake (10/12: six false wakes in 25 min muted the living room TV for 1 to 2.5 s). Log: `Speech started (0.3 s heard)`.

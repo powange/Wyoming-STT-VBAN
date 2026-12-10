@@ -360,6 +360,7 @@ Log: `Prewarm Bureau: 3.9 s` (under ~6 s the cache was good; 20 s and more the p
 ### Background speech and error responses
 
 - Satellite option **background_words** (0–200, default 25, 0 = off): a transcript longer than this many words is taken for TV, radio or a conversation heard after a false wake word. Nothing is answered: the satellite resets its connection (as with `stt_timeout_s`), so Home Assistant cancels its run instead of leaving the conversation agent working on it, and reconnects about 3 s later. The exchange is still published as `jarvis_echange` with an empty `response` and `ignored: background_speech`. Log: `Background speech (N words, limit 25): run dropped, no answer`. A real request rarely has more than 20 words; raise the limit if a long dictation gets dropped.
+- With `background_words` on, a transcript of at most 3 words that are all fillers (« Oui. », « Si. », « Hum. », « Ouais. », « Allez-y. », « D'accord. »…) is dropped the same way, except in a follow-up where it answers a question. Log: `Background speech ('Oui.' alone): run dropped, no answer`.
 - **Error responses are not read aloud**: when the response text is an error message of the conversation agent or of Home Assistant (`API error: …`, `Error talking to API`, `Unexpected error…`), its audio is replaced by a short low two-note sound. The text is still published in `jarvis_echange`. Only when the text comes before the audio (a non-streamed response, as errors are). Log: `Error response not read aloud: …`.
 
 ### Wake word clips (`wake_clips` block)

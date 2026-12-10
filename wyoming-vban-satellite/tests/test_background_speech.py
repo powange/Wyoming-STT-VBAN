@@ -19,6 +19,7 @@ from wyoming_vban.satellite import (
     Cue,
     FollowupSettings,
     count_words,
+    is_filler,
 )
 
 TV = ("Elle, eh bien, dans cette situation, il y a un débat actuellement sur ce que "
@@ -30,6 +31,14 @@ class HelpersTest(unittest.TestCase):
     def test_count_words(self) -> None:
         self.assertEqual(count_words("Allume la lumière de l'entrée à 5 %."), 7)
         self.assertGreater(count_words(TV), 25)
+
+    def test_fillers(self) -> None:
+        for text in ("Oui.", "Si.", "Hum.", "Ouais.", "Allez-y.", "D'accord.", "Ah bon ?",
+                     "Oui, oui.", "Merci."):
+            self.assertTrue(is_filler(text), text)
+        for text in ("", "Stop.", "La télé.", "Allume la lumière.", "Oui, allume la télé.",
+                     "Je vais vous faire passer.", "Quelle heure est-il ?"):
+            self.assertFalse(is_filler(text), text)
 
     def test_agent_errors(self) -> None:
         for text in (
@@ -59,6 +68,14 @@ class BackgroundSpeechTest(test_followup.FollowupTest):
         await self.reconnect()
         self.assertEqual((await self.next_run()).start_stage, "wake")
 
+    async def test_filler_alone_dropped(self) -> None:
+        await self.next_run()
+        with self.assertLogs("wyoming_vban.satellite", "INFO") as logs:
+            await self.ha.write_event(Transcript(text="Oui.").event())
+            self.assertTrue(await self.connection_closed(timeout=3))
+        self.assertTrue(any("Background speech ('Oui.' alone)" in line
+                            for line in logs.output), logs.output)
+
     async def test_short_request_answered(self) -> None:
         await self.next_run()
         await self.respond("C'est fait.", transcript="Allume la lumière du salon.")
@@ -76,7 +93,7 @@ class BackgroundSpeechTest(test_followup.FollowupTest):
         await self.next_run()
         error = 'API error: {"code":500,"message":"Context size has been exceeded."}'
         with self.assertLogs("wyoming_vban.satellite", "WARNING") as logs:
-            await self.ha.write_event(Transcript(text="Oui.").event())
+            await self.ha.write_event(Transcript(text="Quelle heure est-il ?").event())
             await self.ha.write_event(Synthesize(text=error).event())
             await self.ha.write_event(AudioStart(rate=22050, width=2, channels=1).event())
             await self.ha.write_event(

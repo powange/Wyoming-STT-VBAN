@@ -204,6 +204,21 @@ def count_words(text: str) -> int:
     return len(re.findall(r"\w+(?:['’]\w+)*", text))
 
 
+# Words that alone are no request: heard on the TV after a false wake word
+# (10/12: « Oui. », « Si. », « Hum. », « Ouais. », « Allez-y. » were answered)
+FILLER_WORDS = frozenset("""
+    oui ouais ouai ouep si non nan hum hmm hm mh mmh euh heu bah ben bon ah oh eh
+    ha hé he ok okay d'accord daccord accord allez y voilà voila merci bien super
+    ouf tiens quoi alors ça va
+""".split())
+
+
+def is_filler(text: str) -> bool:
+    """A transcript of at most 3 words, all fillers (« Oui. », « Allez-y. »)."""
+    words = re.findall(r"\w+(?:['’]\w+)*", text.lower().replace("’", "'"))
+    return 0 < len(words) <= 3 and all(w in FILLER_WORDS for w in words)
+
+
 @dataclass
 class Announcement:
     """One waiting signal: a sound, a spoken phrase, or both (in that order)."""
@@ -1108,7 +1123,12 @@ class VbanSatelliteHandler(AsyncEventHandler):
         """Too many words for a request: TV, radio or a conversation heard
         after a false wake word."""
         limit = self._followup.background_words
-        return limit > 0 and count_words(transcript) > limit
+        if limit <= 0:
+            return False
+        if count_words(transcript) > limit:
+            return True
+        # A filler word alone, not answering a question: the TV too
+        return not self._followup_active and is_filler(transcript)
 
     def _drop_background_speech(self) -> None:
         """Background speech: nothing is answered. The connection is reset
@@ -1116,10 +1136,14 @@ class VbanSatelliteHandler(AsyncEventHandler):
         conversation agent isn't left working on it, and reconnects about
         3 s later. The exchange is still published (response empty, ignored)."""
         words = count_words(self._last_transcript)
-        _LOGGER.info(
-            "Background speech (%d words, limit %d): run dropped, no answer",
-            words, self._followup.background_words,
-        )
+        if is_filler(self._last_transcript):
+            _LOGGER.info("Background speech (%r alone): run dropped, no answer",
+                         self._last_transcript)
+        else:
+            _LOGGER.info(
+                "Background speech (%d words, limit %d): run dropped, no answer",
+                words, self._followup.background_words,
+            )
         self._clip_note(close=True, response="(ignoré : bruit de fond)")
         self._publish_exchange("", ignored="background_speech")
         self._awaiting_response = False
